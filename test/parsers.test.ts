@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest'
 import {
   absoluteUrl,
   chapterIdFromHref,
+  findMangaForChapter,
   mangaIdFromHref,
   parseChapterPages,
   parseChapters,
+  parseLatestChapters,
   parseMangaDetails,
   parseProjects,
 } from '../src/TCBScans/lib/parsers.js'
@@ -86,5 +88,52 @@ describe('parseChapterPages', () => {
   it('usa el alt "Page N" si no hay <picture>', () => {
     const html = '<img src="/logo.png" alt="Logo"><img data-src="/p1.png" src="/blank.gif" alt="X Chapter 1 Page 1">'
     expect(parseChapterPages(html)).toEqual(['https://tcbonepiecechapters.com/p1.png'])
+  })
+})
+
+describe('parseLatestChapters', () => {
+  it('lee cada tarjeta de la portada con subtítulo y fecha', () => {
+    expect(parseLatestChapters(fixture('home.html'))).toEqual([
+      {
+        chapterId: '8014/one-piece-chapter-1200',
+        chapNum: 1200,
+        heading: 'One Piece Chapter 1200',
+        subtitle: "Lili's Letter",
+        imageUrl: 'https://cdn.onepiecechapters.com/file/CDN-M-A-N/op_1009_00-Cover-redraw-fin-wm-lvl-1.png',
+        publishDate: new Date('2026-11-27T00:00:00Z'),
+      },
+      {
+        chapterId: '7999/jujutsu-kaisen-modulo-chapter-12',
+        chapNum: 12,
+        heading: 'Jujutsu Kaisen Modulo Chapter 12',
+        subtitle: '',
+        imageUrl: 'https://tcbonepiecechapters.com/img/jjk.png',
+        publishDate: new Date('2026-11-20T00:00:00Z'),
+      },
+    ])
+  })
+
+  it('funciona con un único capítulo en la página', () => {
+    expect(parseLatestChapters('<a href="/chapters/1/x-chapter-3">X Chapter 3</a>')).toEqual([
+      { chapterId: '1/x-chapter-3', chapNum: 3, heading: 'X Chapter 3', subtitle: '', imageUrl: '' },
+    ])
+  })
+})
+
+describe('findMangaForChapter', () => {
+  const projects = [
+    { mangaId: '4/jujutsu-kaisen', title: 'Jujutsu Kaisen', imageUrl: '' },
+    { mangaId: '20/jujutsu-kaisen-modulo', title: 'Jujutsu Kaisen Modulo', imageUrl: '' },
+    { mangaId: '5/one-piece', title: 'One Piece', imageUrl: '' },
+  ]
+
+  it('elige la serie con el slug más largo que encaja', () => {
+    expect(findMangaForChapter('7999/jujutsu-kaisen-modulo-chapter-12', projects)?.mangaId).toBe('20/jujutsu-kaisen-modulo')
+    expect(findMangaForChapter('100/jujutsu-kaisen-chapter-271', projects)?.mangaId).toBe('4/jujutsu-kaisen')
+    expect(findMangaForChapter('8014/one-piece-chapter-1200', projects)?.mangaId).toBe('5/one-piece')
+  })
+
+  it('devuelve undefined si no hay coincidencia', () => {
+    expect(findMangaForChapter('1/one-punch-man-chapter-200', projects)).toBeUndefined()
   })
 })

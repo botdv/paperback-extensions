@@ -1,18 +1,24 @@
-# TCB Scans para Paperback
+# botdv Extensions
 
-Extensión para [Paperback](https://paperback.moe) que lee los capítulos de
-[tcbonepiecechapters.com](https://tcbonepiecechapters.com/).
+<img src="src/TCBScans/static/icon.png" width="96" align="right" alt="">
+
+Repositorio de extensiones para [Paperback](https://paperback.moe).
+
+| Extensión | Sitio |
+| --- | --- |
+| TCB Scans | [tcbonepiecechapters.com](https://tcbonepiecechapters.com/) |
 
 | App | Código | URL del repositorio |
 | --- | --- | --- |
-| 0.8 (App Store) | `legacy/` | `https://botdv.github.io/paperback-tcbscans/` |
-| 0.9 (beta) | `src/` | `https://botdv.github.io/paperback-tcbscans/0.9/` |
+| 0.8 (App Store) | `legacy/` | `https://botdv.github.io/paperback-extensions/` |
+| 0.9 (beta) | `src/` | `https://botdv.github.io/paperback-extensions/0.9/` |
 
 Las dos versiones comparten los parsers de `src/TCBScans/lib`.
 
-## Qué hace
+## TCB Scans
 
-- **Descubrir**: carrusel con todas las series del sitio (`/projects`).
+- **Descubrir**: novedades (series con capítulo reciente), últimos capítulos y
+  todas las series.
 - **Buscar**: filtra por título la lista de series (el sitio no tiene buscador).
 - **Serie**: título, portada y sinopsis, y la lista de capítulos.
 - **Lector**: las páginas de cada capítulo.

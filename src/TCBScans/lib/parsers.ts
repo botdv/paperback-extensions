@@ -146,3 +146,94 @@ export function parseChapterPages(html: string): string[] {
   const pages = images.map(imageSource).filter(Boolean)
   return [...new Set(pages)]
 }
+
+export interface LatestChapterItem {
+  readonly chapterId: string
+  readonly chapNum: number
+  /** Título del enlace, p. ej. `One Piece Chapter 1200`. */
+  readonly heading: string
+  readonly subtitle: string
+  readonly imageUrl: string
+  readonly publishDate?: Date
+}
+
+const ISO_DATE = /\b(\d{4})-(\d{2})-(\d{2})\b/
+
+/**
+ * Devuelve, para cada capítulo enlazado, el elemento más pequeño que solo
+ * contiene enlaces a ese capítulo (la "tarjeta" del capítulo).
+ */
+function chapterCards(doc: HtmlElement): Map<string, HtmlElement> {
+  const cards = new Map<string, HtmlElement>()
+  const visit = (element: HtmlElement): Set<string> => {
+    const ids = new Set<string>()
+    const own = element.tag === 'a' ? chapterIdFromHref(attr(element, 'href')) : undefined
+    if (own) ids.add(own)
+    const childSets: [HtmlElement, Set<string>][] = []
+    for (const child of element.children) {
+      if (child.type !== 'element') continue
+      const childIds = visit(child)
+      childSets.push([child, childIds])
+      childIds.forEach((id) => ids.add(id))
+    }
+    if (ids.size > 1) {
+      // Este elemento agrupa varios capítulos: sus hijos con uno solo son tarjetas.
+      for (const [child, childIds] of childSets) {
+        const [only] = childIds
+        if (childIds.size === 1 && only && !cards.has(only)) cards.set(only, child)
+      }
+    }
+    return ids
+  }
+  const rootIds = visit(doc)
+  // Página con un único capítulo: la tarjeta es el documento.
+  const [only] = rootIds
+  if (rootIds.size === 1 && only && !cards.has(only)) cards.set(only, doc)
+  return cards
+}
+
+/** Últimos capítulos publicados (portada del sitio). */
+export function parseLatestChapters(html: string): LatestChapterItem[] {
+  const doc = parseHtml(html)
+  const items: LatestChapterItem[] = []
+
+  for (const [chapterId, card] of chapterCards(doc)) {
+    const links = selectAll(card, 'a[href*=/chapters/]')
+    const heading = links.map(textContent).find(Boolean)
+      ?? (attr(selectOne(card, 'img'), 'alt') ?? '').replace(/\s+/g, ' ').trim()
+    const numberMatch = CHAPTER_NUMBER.exec(heading) ?? CHAPTER_NUMBER.exec((chapterId.split('/')[1] ?? '').replace(/-/g, ' '))
+    if (!numberMatch?.[1]) continue
+
+    const text = textContent(card)
+    const dateMatch = ISO_DATE.exec(text)
+    const subtitle = text.replace(heading, '').replace(ISO_DATE, '').replace(/\s+/g, ' ').trim()
+
+    items.push({
+      chapterId,
+      chapNum: Number.parseFloat(numberMatch[1]),
+      heading,
+      subtitle,
+      imageUrl: imageSource(selectOne(card, 'img')),
+      ...(dateMatch ? { publishDate: new Date(Date.UTC(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3]))) } : {}),
+    })
+  }
+  return items
+}
+
+/**
+ * Asocia un capítulo a su serie comparando slugs:
+ * `8014/one-piece-chapter-1200` -> `5/one-piece`. Gana el slug más largo.
+ */
+export function findMangaForChapter(chapterId: string, projects: readonly ProjectItem[]): ProjectItem | undefined {
+  const chapterSlug = chapterId.split('/')[1] ?? ''
+  let best: ProjectItem | undefined
+  let bestLength = 0
+  for (const project of projects) {
+    const slug = project.mangaId.split('/')[1] ?? ''
+    if (slug.length > bestLength && (chapterSlug === slug || chapterSlug.startsWith(`${slug}-`))) {
+      best = project
+      bestLength = slug.length
+    }
+  }
+  return best
+}

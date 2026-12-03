@@ -1,10 +1,10 @@
 {
-  "name": "tcbscans-paperback",
-  "description": "Extensión de Paperback 0.8 para TCB Scans (tcbonepiecechapters.com)",
-  "version": "0.1.0",
+  "name": "paperback-extensions",
+  "description": "Extensiones de botdv para Paperback 0.8",
+  "version": "0.2.0",
   "license": "MIT",
   "private": true,
-  "repositoryName": "TCB Scans",
+  "repositoryName": "botdv Extensions",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "bundle": "paperback bundle",
@@ -14,5 +14,7 @@
     "@paperback/toolchain": "0.8.7",
     "@paperback/types": "0.8.7",
     "typescript": "^5.9.3"
-  }
+  },
+  "repositoryDescription": "Extensiones de botdv para Paperback: TCB Scans",
+  "repositoryLogo": "TCBScans/includes/icon.png"
 }
