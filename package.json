@@ -1,0 +1,28 @@
+{
+  "name": "tcbscans-paperback",
+  "description": "Extensión de Paperback 0.9 para TCB Scans (tcbonepiecechapters.com)",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p test/tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "bundle": "paperback-cli bundle",
+    "serve": "paperback-cli serve",
+    "dev": "paperback-cli serve --watch",
+    "test:live": "paperback-cli test"
+  },
+  "devDependencies": {
+    "@paperback/toolchain": "1.0.0-alpha.95",
+    "@paperback/types": "1.0.0-alpha.95",
+    "@types/node": "^24.19.4",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
