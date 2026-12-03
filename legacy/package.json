@@ -1,0 +1,18 @@
+{
+  "name": "tcbscans-paperback",
+  "description": "Extensión de Paperback 0.8 para TCB Scans (tcbonepiecechapters.com)",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "repositoryName": "TCB Scans",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "bundle": "paperback bundle",
+    "serve": "paperback serve"
+  },
+  "devDependencies": {
+    "@paperback/toolchain": "0.8.7",
+    "@paperback/types": "0.8.7",
+    "typescript": "^5.9.3"
+  }
+}

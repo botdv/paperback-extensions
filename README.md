@@ -1,7 +1,14 @@
 # TCB Scans para Paperback
 
-Extensión para [Paperback](https://paperback.moe) 0.9 que lee los capítulos de
+Extensión para [Paperback](https://paperback.moe) que lee los capítulos de
 [tcbonepiecechapters.com](https://tcbonepiecechapters.com/).
+
+| App | Código | URL del repositorio |
+| --- | --- | --- |
+| 0.8 (App Store) | `legacy/` | `https://botdv.github.io/paperback-tcbscans/` |
+| 0.9 (beta) | `src/` | `https://botdv.github.io/paperback-tcbscans/0.9/` |
+
+Las dos versiones comparten los parsers de `src/TCBScans/lib`.
 
 ## Qué hace
 
@@ -32,6 +39,6 @@ Para probar en el iPhone: `pnpm dev`, y en Paperback añade como repositorio
 
 ## Publicación
 
-El workflow `.github/workflows/deploy.yml` publica `bundles/` en GitHub Pages en
-cada push a `main`. Activa Pages en *Settings → Pages → Source: GitHub Actions* y
-añade en Paperback la URL `https://<usuario>.github.io/<repo>/`.
+El workflow `.github/workflows/deploy.yml` compila las dos versiones y las
+publica en GitHub Pages en cada push a `main` (0.8 en la raíz, 0.9 en `/0.9/`).
+Para la versión 0.8: `cd legacy && pnpm install --ignore-workspace && pnpm bundle`.

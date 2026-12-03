@@ -28,9 +28,18 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm bundle
+      # Paperback 0.8 (App Store) en la raíz y 0.9 en /0.9/
+      - run: pnpm install --frozen-lockfile --ignore-workspace
+        working-directory: legacy
+      - run: pnpm typecheck && pnpm bundle
+        working-directory: legacy
+      - run: |
+          mkdir site
+          cp -r legacy/bundles/. site/
+          cp -r bundles site/0.9
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: bundles
+          path: site
 
   deploy:
     needs: build
