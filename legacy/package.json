@@ -1,7 +1,7 @@
 {
   "name": "paperback-extensions",
   "description": "Extensiones de botdv para Paperback 0.8",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "license": "MIT",
   "private": true,
   "repositoryName": "botdv Extensions",
@@ -15,6 +15,5 @@
     "@paperback/types": "0.8.7",
     "typescript": "^5.9.3"
   },
-  "repositoryDescription": "Extensiones de botdv para Paperback: TCB Scans",
-  "repositoryLogo": "repository-icon.png"
+  "repositoryDescription": "Extensiones de botdv para Paperback: TCB Scans"
 }

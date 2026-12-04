@@ -1,7 +1,5 @@
 # botdv Extensions
 
-<img src="assets/repository-icon.png" width="96" align="right" alt="">
-
 Repositorio de extensiones para [Paperback](https://paperback.moe).
 
 | Extensión | Sitio |
