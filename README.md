@@ -1,6 +1,6 @@
 # botdv Extensions
 
-<img src="src/TCBScans/static/icon.png" width="96" align="right" alt="">
+<img src="assets/repository-icon.png" width="96" align="right" alt="">
 
 Repositorio de extensiones para [Paperback](https://paperback.moe).
 
