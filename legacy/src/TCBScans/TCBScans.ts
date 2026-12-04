@@ -37,7 +37,7 @@ import {
 } from '../../../src/TCBScans/lib/parsers'
 
 export const TCBScansInfo: SourceInfo = {
-  version: '0.2.0',
+  version: '0.2.1',
   name: 'TCB Scans',
   icon: 'icon.png',
   author: 'David',
@@ -94,7 +94,7 @@ implements SearchResultsProviding, MangaProviding, ChapterProviding, HomePageSec
       .map(({ chapter, project }) => App.createPartialSourceManga({
         mangaId: project.mangaId,
         title: project.title,
-        image: chapter.imageUrl || project.imageUrl,
+        image: project.imageUrl || chapter.imageUrl,
         subtitle: `Capítulo ${chapter.chapNum}`,
       }))
     sectionCallback(featured)

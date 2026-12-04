@@ -109,7 +109,7 @@ export class TCBScansExtension implements TCBScansImplementation {
             type: 'featuredCarouselItem',
             mangaId: project.mangaId,
             title: project.title,
-            imageUrl: chapter.imageUrl || project.imageUrl,
+            imageUrl: project.imageUrl || chapter.imageUrl,
             supertitle: `Capítulo ${chapter.chapNum}`,
             ...(chapter.subtitle ? { summary: chapter.subtitle } : {}),
           })

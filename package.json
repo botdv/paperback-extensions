@@ -1,7 +1,7 @@
 {
   "name": "paperback-extensions",
   "description": "Extensiones de botdv para Paperback 0.9",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "MIT",
   "private": true,
   "type": "module",
