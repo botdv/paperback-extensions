@@ -37,9 +37,9 @@ import {
 } from '../../../src/TCBScans/lib/parsers'
 
 export const TCBScansInfo: SourceInfo = {
-  version: '0.2.2',
+  version: '0.2.3',
   name: 'TCB Scans',
-  icon: 'icon.png',
+  icon: 'logo.png',
   author: 'David',
   authorWebsite: 'https://github.com/botdv',
   description: 'Extensión para tcbonepiecechapters.com (One Piece, Jujutsu Kaisen y más).',
