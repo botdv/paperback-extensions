@@ -37,6 +37,9 @@ jobs:
           mkdir site
           cp -r legacy/bundles/. site/
           cp -r bundles site/0.9
+          cp assets/repository-icon.png site/
+          # La plantilla de la 0.9 trae el logo de Paperback fijo.
+          sed -i 's#https://paperback.moe/pb-logo.svg#../repository-icon.png#g' site/0.9/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
