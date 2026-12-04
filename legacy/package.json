@@ -15,6 +15,5 @@
     "@paperback/types": "0.8.7",
     "typescript": "^5.9.3"
   },
-  "repositoryDescription": "Extensiones de botdv para Paperback: TCB Scans",
-  "repositoryLogo": "repository-icon.png"
+  "repositoryDescription": "Extensiones de botdv para Paperback: TCB Scans"
 }
