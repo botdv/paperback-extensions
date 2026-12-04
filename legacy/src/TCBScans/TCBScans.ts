@@ -37,7 +37,7 @@ import {
 } from '../../../src/TCBScans/lib/parsers'
 
 export const TCBScansInfo: SourceInfo = {
-  version: '0.2.1',
+  version: '0.2.2',
   name: 'TCB Scans',
   icon: 'icon.png',
   author: 'David',
