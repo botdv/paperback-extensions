@@ -35,6 +35,7 @@ export interface Title {
   readonly name: string
   readonly author: string
   readonly portraitImageUrl: string
+  readonly landscapeImageUrl: string
   readonly languageId: number
   /** 1 = nuevo, 2 = actualizado (TitleUpdateStatus). */
   readonly updateStatus: number
@@ -97,6 +98,7 @@ function decodeTitle(m: ProtoMessage): Title {
     name: m.string(2).trim(),
     author: m.string(3).trim(),
     portraitImageUrl: m.string(4),
+    landscapeImageUrl: m.string(5),
     languageId: m.number(7),
     updateStatus: m.number(8),
     viewCount: m.number(6),
@@ -164,6 +166,102 @@ export function parseViewer(bytes: Uint8Array): Viewer {
   })
   return { pages, viewToken: viewer.string(19) }
 }
+
+// --- Portada web y ranking ---------------------------------------------------
+
+export interface Banner {
+  readonly imageUrl: string
+  /** Serie a la que enlaza el banner, si enlaza a una. */
+  readonly titleId?: number
+}
+
+export interface UpdatedChapter {
+  readonly title: Title
+  readonly chapterId: number
+  readonly chapterName: string
+  readonly chapterSubTitle: string
+}
+
+export interface TitleList {
+  readonly name: string
+  readonly titles: Title[]
+}
+
+export interface WebHome {
+  readonly banners: Banner[]
+  /** Últimos capítulos, del más reciente al más antiguo. */
+  readonly updates: UpdatedChapter[]
+  readonly ranking: Title[][]
+  readonly lists: TitleList[]
+}
+
+export const RANKING_TYPES = ['hottest', 'trending', 'completed'] as const
+export type RankingType = (typeof RANKING_TYPES)[number]
+
+const TITLE_LINK = /\/titles\/(\d+)/
+
+function decodeBanner(m: ProtoMessage): Banner {
+  const match = TITLE_LINK.exec(m.message(2)?.string(2) ?? '')
+  return { imageUrl: m.string(1), ...(match?.[1] ? { titleId: Number(match[1]) } : {}) }
+}
+
+/** Cada grupo del ranking trae la misma serie en varios idiomas. */
+function decodeRanking(groups: ProtoMessage[]): Title[][] {
+  return groups.map((g) => g.messages(2).map(decodeTitle))
+}
+
+/** `web/web_homeV4`: portada de la web (banners, últimos capítulos, ranking y listas). */
+export function parseWebHome(bytes: Uint8Array): WebHome {
+  const view = success(bytes).message(38)
+  if (!view) throw new MangaPlusError('MANGA Plus: falta la portada')
+  const updates = view.messages(2).flatMap((group) =>
+    group.messages(2).flatMap((original) =>
+      original.messages(3).flatMap((updated) => {
+        const title = updated.message(1)
+        return title
+          ? [{ title: decodeTitle(title), chapterId: updated.number(2), chapterName: updated.string(3).trim(), chapterSubTitle: updated.string(4).trim() }]
+          : []
+      }),
+    ),
+  )
+  return {
+    banners: view.messages(1).map(decodeBanner).filter((b) => b.imageUrl),
+    updates,
+    ranking: decodeRanking(view.messages(3)),
+    lists: view.messages(5).map((l) => ({ name: l.string(1).trim(), titles: l.messages(2).map(decodeTitle) })).filter((l) => l.name && l.titles.length > 0),
+  }
+}
+
+/** `title_list/rankingV2`. */
+export function parseRanking(bytes: Uint8Array): Title[][] {
+  const view = success(bytes).message(37)
+  if (!view) throw new MangaPlusError('MANGA Plus: falta el ranking')
+  return decodeRanking(view.messages(3))
+}
+
+/** Se queda con la versión de cada serie en el idioma elegido, sin repetir. */
+export function pickLanguage<T>(items: readonly T[], languageId: number, titleOf: (item: T) => Title): T[] {
+  const seen = new Set<number>()
+  return items.filter((item) => {
+    const title = titleOf(item)
+    if (title.languageId !== languageId || title.titleId === 0 || seen.has(title.titleId)) return false
+    seen.add(title.titleId)
+    return true
+  })
+}
+
+/** Del ranking (grupos multiidioma) saca la lista ordenada en un idioma. */
+export function rankingInLanguage(groups: readonly Title[][], languageId: number): Title[] {
+  return pickLanguage(groups.flatMap((g) => g.filter((t) => t.languageId === languageId).slice(0, 1)), languageId, (t) => t)
+}
+
+/** Últimos capítulos de cada serie (solo el más reciente por serie). */
+export function latestUpdates(updates: readonly UpdatedChapter[], languageId: number): UpdatedChapter[] {
+  return pickLanguage(updates, languageId, (u) => u.title)
+}
+
+export const webHomeUrl = (lang: string): string => `${API_URL}/web/web_homeV4?lang=${lang}&clang=eng`
+export const rankingUrl = (lang: string, type: RankingType): string => `${API_URL}/title_list/rankingV2?lang=${lang}&type=${type}&clang=eng`
 
 export const allTitlesUrl = (): string => `${API_URL}/title_list/allV2`
 export const titleDetailUrl = (titleId: string): string => `${API_URL}/title_detailV3?title_id=${encodeURIComponent(titleId)}&clang=eng`

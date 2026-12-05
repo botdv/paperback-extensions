@@ -35,8 +35,11 @@ decodificador propio (`src/MangaPlus/lib/protobuf.ts`), y descifra las páginas
 (XOR) en el interceptor. Los tests usan respuestas reales de la API tomadas de
 [luevano/mangoplus](https://github.com/luevano/mangoplus) (MIT).
 
-- **Descubrir y Buscar**: series del idioma elegido (español por defecto),
-  buscando por título o autor.
+- **Descubrir**: banners destacados, últimos capítulos, más populares, en
+  tendencia, listas de la portada web, completadas y todas las series, en el
+  idioma elegido (español por defecto). Cada sección se carga por separado: si
+  una falla, el resto se muestra igual.
+- **Buscar**: por título o autor.
 - **Capítulos**: los que la web deja leer gratis (los primeros y los últimos).
 - **Ajustes**: idioma, calidad de imagen y vaciar la caché.
 
