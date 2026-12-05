@@ -3,7 +3,7 @@ import { ContentRating, SourceIntents, type ExtensionInfo } from '@paperback/typ
 export default {
   name: 'TCB Scans',
   description: 'Extensión para tcbonepiecechapters.com (One Piece, Jujutsu Kaisen y más).',
-  version: '0.3.0',
+  version: '0.3.1',
   icon: 'logo.png',
   language: 'en',
   contentRating: ContentRating.EVERYONE,

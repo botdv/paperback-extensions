@@ -48,7 +48,7 @@ const HOME_KEY = 'cache:home'
 const PROJECTS_KEY = 'cache:projects'
 
 export const TCBScansInfo: SourceInfo = {
-  version: '0.3.0',
+  version: '0.3.1',
   name: 'TCB Scans',
   icon: 'logo.png',
   author: 'David',
@@ -243,7 +243,12 @@ implements SearchResultsProviding, MangaProviding, ChapterProviding, HomePageSec
   }
 
   private async fetchHtml(url: string): Promise<string> {
-    const response = await this.requestManager.schedule(App.createRequest({ url, method: 'GET' }), 1)
+    let response: Response
+    try {
+      response = await this.requestManager.schedule(App.createRequest({ url, method: 'GET' }), 1)
+    } catch (error) {
+      throw new Error(`TCB Scans: falló la petición a ${url} (${error instanceof Error ? error.message : String(error)})`)
+    }
     if (response.status === 403 || response.status === 503) {
       throw new Error('Cloudflare: abre la extensión en el navegador desde Ajustes para pasar la verificación.')
     }
