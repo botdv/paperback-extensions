@@ -59,7 +59,7 @@ const QUALITY_KEY = 'imageQuality'
 const QUALITY_LABELS: Record<ImageQuality, string> = { super_high: 'Muy alta', high: 'Alta', low: 'Baja' }
 
 export const MangaPlusInfo: SourceInfo = {
-  version: '0.1.0',
+  version: '0.1.1',
   name: 'MANGA Plus',
   icon: 'icon.png',
   author: 'David',
@@ -93,9 +93,10 @@ export class MangaPlus implements SearchResultsProviding, MangaProviding, Chapte
         return request
       },
       interceptResponse: async (response: Response): Promise<Response> => {
-        const { key } = decodePageUrl(response.request.url)
+        const { key } = decodePageUrl(response.request?.url ?? '')
         if (!key || !response.rawData) return response
-        response.rawData = App.createRawData({ byteArray: decryptImage(App.createByteArray(response.rawData), key) })
+        const bytes = native('leer la imagen', () => App.createByteArray(response.rawData!))
+        response.rawData = native('descifrar la imagen', () => App.createRawData({ byteArray: decryptImage(bytes, key) }))
         return response
       },
     },
@@ -204,7 +205,7 @@ export class MangaPlus implements SearchResultsProviding, MangaProviding, Chapte
             get: async () => [await this.imageQuality()],
             set: async (value: unknown) => {
               const [q] = Array.isArray(value) ? value : [value]
-              await this.stateManager.store(QUALITY_KEY, q)
+              await this.stateManager.store(QUALITY_KEY, IMAGE_QUALITIES.find((x) => x === q) ?? 'super_high')
             },
           }),
         }),
@@ -236,10 +237,29 @@ export class MangaPlus implements SearchResultsProviding, MangaProviding, Chapte
   }
 
   private async fetchBytes(url: string): Promise<Uint8Array> {
-    const response = await this.requestManager.schedule(App.createRequest({ url, method: 'GET' }), 1)
+    let response: Response
+    try {
+      response = await this.requestManager.schedule(App.createRequest({ url, method: 'GET' }), 1)
+    } catch (error) {
+      throw new Error(`MANGA Plus: falló la petición a ${url.split('?')[0]} (${describe(error)})`)
+    }
     if (response.status >= 400) throw new Error(`MANGA Plus: HTTP ${response.status}`)
-    if (!response.rawData) throw new Error('MANGA Plus: respuesta sin datos')
-    return App.createByteArray(response.rawData)
+    const rawData = response.rawData
+    if (!rawData) throw new Error('MANGA Plus: la app no devolvió los datos binarios de la respuesta')
+    return native('leer la respuesta', () => App.createByteArray(rawData))
+  }
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+/** Ejecuta una llamada nativa y, si falla, deja claro cuál fue. */
+function native<T>(what: string, fn: () => T): T {
+  try {
+    return fn()
+  } catch (error) {
+    throw new Error(`MANGA Plus: no se pudo ${what} (${describe(error)})`)
   }
 }
 

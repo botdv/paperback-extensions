@@ -45,6 +45,30 @@ describe('cached', () => {
   })
 })
 
+describe('cached con el almacén de Paperback 0.8', () => {
+  it('guarda texto JSON y nunca null', async () => {
+    const store = memoryStore()
+    await cached(store, 'k', 100, async () => ({ a: [1, 2] }), () => 0)
+    expect(typeof store.data.get('k')).toBe('string')
+    await clearCache(store, ['k'])
+    expect(store.data.get('k')).toBe('')
+  })
+
+  it('no falla si el almacén rechaza el valor', async () => {
+    const store: KeyValueStore = { store: async () => { throw new Error('error 300') }, retrieve: async () => undefined }
+    expect(await cached(store, 'k', 100, async () => 'ok')).toBe('ok')
+    await expect(clearCache(store, ['k'])).resolves.toBeUndefined()
+  })
+
+  it('lee entradas antiguas guardadas como objeto e ignora basura', async () => {
+    const store = memoryStore()
+    store.data.set('k', { savedAt: 0, value: 'viejo' })
+    expect(await cached(store, 'k', 100, async () => 'nuevo', () => 50)).toBe('viejo')
+    store.data.set('k', '{no es json')
+    expect(await cached(store, 'k', 100, async () => 'nuevo', () => 50)).toBe('nuevo')
+  })
+})
+
 describe('ajustes de secciones', () => {
   it('activa todas por defecto y respeta lo guardado', async () => {
     const store = memoryStore()
