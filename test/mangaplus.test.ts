@@ -5,14 +5,19 @@ import {
   decodePageUrl,
   decryptImage,
   encodePageUrl,
+  latestUpdates,
   MangaPlusError,
   parseAllTitles,
+  parseRanking,
+  parseWebHome,
+  rankingInLanguage,
   parseTitleDetail,
   parseViewer,
   randomSessionToken,
   searchTitles,
   titleStatus,
   titlesInLanguage,
+  type Title,
 } from '../src/MangaPlus/lib/api.js'
 import { ProtoMessage, utf8Decode } from '../src/MangaPlus/lib/protobuf.js'
 
@@ -35,6 +40,16 @@ const field = (n: number, value: number | string | number[]): number[] => {
   const bytes = typeof value === 'string' ? [...new TextEncoder().encode(value)] : value
   return [...varint(n * 8 + 2), ...varint(bytes.length), ...bytes]
 }
+
+const title = (titleId: number, name: string, languageId = 1, author = ''): Title => ({
+  titleId, name, author, portraitImageUrl: `p${titleId}`, landscapeImageUrl: `l${titleId}`, languageId, updateStatus: 0, viewCount: 0,
+})
+
+/** Mensaje `Title` codificado. */
+const titleMsg = (id: number, name: string, lang: number): number[] => [
+  ...field(1, id), ...field(2, name), ...field(3, 'Autor'), ...field(4, `p${id}`), ...field(5, `l${id}`), ...(lang ? field(7, lang) : []),
+]
+const success = (n: number, view: number[]): Uint8Array => new Uint8Array(field(1, field(n, view)))
 
 describe('ProtoMessage', () => {
   it('lee enteros, cadenas, mensajes y repetidos', () => {
@@ -105,10 +120,7 @@ describe('utilidades', () => {
   })
 
   it('busca por título o autor sin tildes', () => {
-    const titles = [
-      { titleId: 1, name: 'One Piece', author: 'Eiichiro Oda', portraitImageUrl: '', languageId: 1, updateStatus: 0, viewCount: 0 },
-      { titleId: 2, name: 'Kagurabachi', author: 'Takeru Hokazono', portraitImageUrl: '', languageId: 1, updateStatus: 0, viewCount: 0 },
-    ]
+    const titles = [title(1, 'One Piece', 1, 'Eiichiro Oda'), title(2, 'Kagurabachi', 1, 'Takeru Hokazono')]
     expect(searchTitles(titles, 'piece').map((t) => t.titleId)).toEqual([1])
     expect(searchTitles(titles, 'HOKAZONO').map((t) => t.titleId)).toEqual([2])
     expect(searchTitles(titles, '')).toHaveLength(2)
@@ -131,5 +143,45 @@ describe('utilidades', () => {
 
   it('genera tokens de sesión con formato UUID v4', () => {
     expect(randomSessionToken()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  })
+})
+
+describe('portada web y ranking', () => {
+  const rankingGroup = (ids: [number, number][]): number[] => ids.flatMap(([id, lang]) => field(2, titleMsg(id, `T${id}`, lang)))
+
+  it('lee banners, últimos capítulos, ranking y listas', () => {
+    const banner = [...field(1, 'https://img/banner.jpg'), ...field(2, [...field(2, 'https://mangaplus.shueisha.co.jp/titles/100020')])]
+    const external = [...field(1, 'https://img/promo.jpg'), ...field(2, [...field(1, 2), ...field(2, 'https://example.com')])]
+    const updated = (id: number, lang: number, chapterId: number): number[] =>
+      field(3, [...field(1, titleMsg(id, `T${id}`, lang)), ...field(2, chapterId), ...field(3, '#1195'), ...field(4, 'Capítulo 1195')])
+    const original = [...field(1, 'One Piece'), ...updated(100020, 0, 1), ...updated(200020, 1, 2)]
+    const group = [...field(1, 'Hoy'), ...field(2, original)]
+    const list = [...field(1, 'Recomendados'), ...field(2, titleMsg(7, 'T7', 1))]
+    const view = [
+      ...field(1, banner), ...field(1, external), ...field(2, group),
+      ...field(3, rankingGroup([[1, 0], [2, 1]])), ...field(3, rankingGroup([[3, 0]])),
+      ...field(5, list), ...field(5, field(1, 'Vacía')),
+    ]
+    const home = parseWebHome(success(38, view))
+
+    expect(home.banners).toEqual([
+      { imageUrl: 'https://img/banner.jpg', titleId: 100020 },
+      { imageUrl: 'https://img/promo.jpg' },
+    ])
+    expect(latestUpdates(home.updates, 1)).toEqual([
+      { title: expect.objectContaining({ titleId: 200020, landscapeImageUrl: 'l200020' }), chapterId: 2, chapterName: '#1195', chapterSubTitle: 'Capítulo 1195' },
+    ])
+    expect(rankingInLanguage(home.ranking, 1).map((t) => t.titleId)).toEqual([2])
+    expect(rankingInLanguage(home.ranking, 0).map((t) => t.titleId)).toEqual([1, 3])
+    expect(home.lists).toEqual([{ name: 'Recomendados', titles: [expect.objectContaining({ titleId: 7 })] }])
+  })
+
+  it('lee el ranking', () => {
+    const ranking = parseRanking(success(37, [...field(2, 1700000000), ...field(3, rankingGroup([[9, 1]]))]))
+    expect(rankingInLanguage(ranking, 1).map((t) => t.name)).toEqual(['T9'])
+  })
+
+  it('falla con un mensaje claro si falta la vista', () => {
+    expect(() => parseWebHome(success(37, []))).toThrow('falta la portada')
   })
 })

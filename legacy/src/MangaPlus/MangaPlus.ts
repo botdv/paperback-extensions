@@ -31,35 +31,55 @@ import {
   DEFAULT_LANGUAGE,
   IMAGE_QUALITIES,
   LANGUAGES,
+  RANKING_TYPES,
   WEB_URL,
   allTitlesUrl,
   decodePageUrl,
   decryptImage,
   encodePageUrl,
   languageByCode,
+  latestUpdates,
   parseAllTitles,
+  parseRanking,
   parseTitleDetail,
   parseViewer,
+  parseWebHome,
+  pickLanguage,
   randomSessionToken,
+  rankingInLanguage,
+  rankingUrl,
   searchTitles,
   titleDetailUrl,
   titleStatus,
   titleWebUrl,
   titlesInLanguage,
   viewerUrl,
+  webHomeUrl,
   type ImageQuality,
+  type RankingType,
   type Title,
 } from '../../../src/MangaPlus/lib/api'
 import { cached, clearCache } from '../../../src/shared/cache'
 
 const TITLES_KEY = 'cache:titles'
+const HOME_TTL_MS = 15 * 60 * 1000
+const ROW_LIMIT = 20
+const FEATURED_LIMIT = 10
+const MAX_LISTS = 4
+
+interface HomeSectionData {
+  readonly id: string
+  readonly title: string
+  readonly type: HomeSectionType
+  readonly items: PartialSourceManga[]
+}
 const TITLES_TTL_MS = 60 * 60 * 1000
 const LANGUAGE_KEY = 'language'
 const QUALITY_KEY = 'imageQuality'
 const QUALITY_LABELS: Record<ImageQuality, string> = { super_high: 'Muy alta', high: 'Alta', low: 'Baja' }
 
 export const MangaPlusInfo: SourceInfo = {
-  version: '0.1.1',
+  version: '0.1.2',
   name: 'MANGA Plus',
   icon: 'icon.png',
   author: 'David',
@@ -109,20 +129,99 @@ export class MangaPlus implements SearchResultsProviding, MangaProviding, Chapte
   // --- Descubrir -------------------------------------------------------------
 
   async getHomePageSections(sectionCallback: (section: HomeSection) => void): Promise<void> {
-    const titles = await this.fetchTitles()
-    const sections: [string, string, HomeSectionType, Title[]][] = [
-      ['updated', 'Novedades', HomeSectionType.singleRowLarge, titles.filter((t) => t.updateStatus === 1 || t.updateStatus === 2)],
-      ['popular', 'Populares', HomeSectionType.singleRowNormal, [...titles].filter((t) => t.viewCount > 0).sort((a, b) => b.viewCount - a.viewCount).slice(0, 30)],
-      ['all', 'Todas las series', HomeSectionType.singleRowNormal, titles],
+    const layout: [string, string, HomeSectionType][] = [
+      ['featured', 'Destacados', HomeSectionType.featured],
+      ['latest', 'Últimos capítulos', HomeSectionType.singleRowNormal],
+      ['hottest', 'Más populares', HomeSectionType.singleRowLarge],
+      ['trending', 'En tendencia', HomeSectionType.singleRowNormal],
     ]
-    for (const [id, title, type, items] of sections) {
-      if (items.length === 0) continue
-      sectionCallback(App.createHomeSection({ id, title, type, containsMoreItems: false, items: items.map(toPartial) }))
+    // Primero las secciones vacías, para que la app pinte la estructura.
+    const shells = new Map(layout.map(([id, title, type]) => [id, App.createHomeSection({ id, title, type, items: [], containsMoreItems: false })] as const))
+    shells.forEach((section) => sectionCallback(section))
+
+    const sections = await this.homeSections()
+    const ids = new Set(sections.map((s) => s.id))
+    for (const [id, shell] of shells) {
+      // Una sección que no se pudo cargar se queda vacía (la app la oculta).
+      if (!ids.has(id)) sectionCallback(shell)
+    }
+    for (const section of sections) {
+      const limit = section.type === HomeSectionType.featured ? FEATURED_LIMIT : ROW_LIMIT
+      sectionCallback(App.createHomeSection({
+        id: section.id,
+        title: section.title,
+        type: section.type,
+        containsMoreItems: section.items.length > limit,
+        items: section.items.slice(0, limit),
+      }))
     }
   }
 
-  async getViewMoreItems(): Promise<PagedResults> {
-    return App.createPagedResults({ results: [] })
+  async getViewMoreItems(homepageSectionId: string): Promise<PagedResults> {
+    const section = (await this.homeSections()).find((s) => s.id === homepageSectionId)
+    return App.createPagedResults({ results: section?.items ?? [] })
+  }
+
+  /** Todas las secciones de Descubrir; cada fuente de datos puede fallar por separado. */
+  private async homeSections(): Promise<HomeSectionData[]> {
+    const lang = languageByCode(await this.languageCode())
+    const ranking = (type: RankingType): Promise<Title[][] | undefined> => this.optional(() =>
+      cached(this.stateManager, `cache:ranking:${type}:${lang.code}`, HOME_TTL_MS, async () => parseRanking(await this.fetchBytes(rankingUrl(lang.code, type)))))
+    const [home, hottest, trending, completed, titles] = await Promise.all([
+      this.optional(() => cached(this.stateManager, `cache:home:${lang.code}`, HOME_TTL_MS, async () => parseWebHome(await this.fetchBytes(webHomeUrl(lang.code))))),
+      ranking('hottest'),
+      ranking('trending'),
+      ranking('completed'),
+      this.optional(() => this.fetchTitles()),
+    ])
+
+    const byId = new Map((titles ?? []).map((t) => [t.titleId, t]))
+    const ranked = (groups: Title[][] | undefined): Title[] => rankingInLanguage(groups ?? [], lang.id)
+    const popular = ranked(hottest).length > 0 ? ranked(hottest) : ranked(home?.ranking)
+
+    const banners = (home?.banners ?? []).flatMap((banner) => {
+      const title = banner.titleId === undefined ? undefined : byId.get(banner.titleId)
+      return title ? [App.createPartialSourceManga({ mangaId: String(title.titleId), title: title.name, image: banner.imageUrl, subtitle: title.author })] : []
+    })
+    const featured = banners.length > 0
+      ? banners
+      : popular.filter((t) => t.landscapeImageUrl).map((t) => App.createPartialSourceManga({
+        mangaId: String(t.titleId), title: t.name, image: t.landscapeImageUrl, subtitle: t.author,
+      }))
+
+    const latest = latestUpdates(home?.updates ?? [], lang.id).map((u) => App.createPartialSourceManga({
+      mangaId: String(u.title.titleId),
+      title: u.title.name,
+      image: u.title.portraitImageUrl,
+      subtitle: u.chapterName ? `Cap. ${u.chapterName.replace(/^#/, '')}` : u.chapterSubTitle,
+    }))
+
+    const lists = (home?.lists ?? []).slice(0, MAX_LISTS).map((list, i): HomeSectionData => ({
+      id: `list-${i}`,
+      title: list.name,
+      type: HomeSectionType.singleRowNormal,
+      items: pickLanguage(list.titles, lang.id, (t) => t).map(toPartial),
+    }))
+
+    const sections: HomeSectionData[] = [
+      { id: 'featured', title: 'Destacados', type: HomeSectionType.featured, items: featured },
+      { id: 'latest', title: 'Últimos capítulos', type: HomeSectionType.singleRowNormal, items: latest },
+      { id: 'hottest', title: 'Más populares', type: HomeSectionType.singleRowLarge, items: popular.map(toPartial) },
+      { id: 'trending', title: 'En tendencia', type: HomeSectionType.singleRowNormal, items: ranked(trending).map(toPartial) },
+      ...lists,
+      { id: 'completed', title: 'Completadas', type: HomeSectionType.singleRowNormal, items: ranked(completed).map(toPartial) },
+      { id: 'all', title: 'Todas las series', type: HomeSectionType.singleRowNormal, items: (titles ?? []).map(toPartial) },
+    ]
+    return sections.filter((s) => s.items.length > 0)
+  }
+
+  /** Ejecuta una carga y devuelve `undefined` si falla, para no tumbar toda la portada. */
+  private async optional<T>(load: () => Promise<T>): Promise<T | undefined> {
+    try {
+      return await load()
+    } catch {
+      return undefined
+    }
   }
 
   // --- Búsqueda (local: la API web no tiene buscador) ------------------------
@@ -212,7 +311,10 @@ export class MangaPlus implements SearchResultsProviding, MangaProviding, Chapte
         App.createDUIButton({
           id: 'clear-cache',
           label: 'Vaciar caché',
-          onTap: () => clearCache(this.stateManager, [TITLES_KEY]),
+          onTap: () => clearCache(this.stateManager, [
+            TITLES_KEY,
+            ...LANGUAGES.flatMap((l) => [`cache:home:${l.code}`, ...RANKING_TYPES.map((t) => `cache:ranking:${t}:${l.code}`)]),
+          ]),
         }),
       ],
     })
