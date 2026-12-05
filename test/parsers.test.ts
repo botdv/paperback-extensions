@@ -49,6 +49,8 @@ describe('parseMangaDetails', () => {
       title: 'One Piece',
       thumbnailUrl: 'https://cdn.onepiecechapters.com/file/CDN-M-A-N/op_cover.png',
       synopsis: 'Gol D. Roger was known as the "Pirate King"…',
+      author: 'Eiichiro Oda',
+      artist: 'Eiichiro Oda',
     })
   })
 
@@ -58,6 +60,8 @@ describe('parseMangaDetails', () => {
       title: 'Jujutsu Kaisen',
       thumbnailUrl: 'https://tcbonepiecechapters.com/c.png',
       synopsis: 'Sinopsis',
+      author: 'Gege Akutami',
+      artist: 'Gege Akutami',
     })
   })
 })
@@ -184,10 +188,16 @@ describe('parseMangaDetails con metadatos', () => {
     })
   })
 
-  it('no inventa metadatos que no están', () => {
+  it('completa autor y artista con la tabla de series conocidas', () => {
     const details = parseMangaDetails(fixture('manga.html'))
-    expect(details).not.toHaveProperty('author')
+    expect(details).toMatchObject({ author: 'Eiichiro Oda', artist: 'Eiichiro Oda' })
     expect(details).not.toHaveProperty('status')
+  })
+
+  it('no inventa autor para series desconocidas', () => {
+    const details = parseMangaDetails('<div class="order-1"><h1>Serie Nueva</h1><p>Sinopsis.</p></div>')
+    expect(details).not.toHaveProperty('author')
+    expect(details).not.toHaveProperty('artist')
   })
 })
 
