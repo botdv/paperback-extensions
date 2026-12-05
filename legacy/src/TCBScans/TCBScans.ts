@@ -10,6 +10,7 @@ import {
   type ChapterDetails,
   type ChapterProviding,
   type CloudflareBypassRequestProviding,
+  type DUISection,
   type HomePageSectionsProviding,
   type HomeSection,
   type MangaProviding,
@@ -21,7 +22,11 @@ import {
   type SearchResultsProviding,
   type SourceInfo,
   type SourceManga,
+  type SourceStateManager,
 } from '@paperback/types'
+
+import { cached, clearCache } from '../../../src/TCBScans/lib/cache'
+import { SECTIONS, enabledSections, isSectionEnabled, setSectionEnabled } from '../../../src/TCBScans/lib/settings'
 
 import {
   BASE_URL,
@@ -33,11 +38,17 @@ import {
   parseLatestChapters,
   parseMangaDetails,
   parseProjects,
+  withPublishDates,
   type ProjectItem,
 } from '../../../src/TCBScans/lib/parsers'
 
+/** Tiempo que se reutilizan la portada y el listado de series. */
+const CACHE_TTL_MS = 10 * 60 * 1000
+const HOME_KEY = 'cache:home'
+const PROJECTS_KEY = 'cache:projects'
+
 export const TCBScansInfo: SourceInfo = {
-  version: '0.2.3',
+  version: '0.3.0',
   name: 'TCB Scans',
   icon: 'logo.png',
   author: 'David',
@@ -47,11 +58,13 @@ export const TCBScansInfo: SourceInfo = {
   websiteBaseURL: BASE_URL,
   language: 'en',
   sourceTags: [],
-  intents: SourceIntents.MANGA_CHAPTERS | SourceIntents.HOMEPAGE_SECTIONS | SourceIntents.CLOUDFLARE_BYPASS_REQUIRED,
+  intents: SourceIntents.MANGA_CHAPTERS | SourceIntents.HOMEPAGE_SECTIONS | SourceIntents.CLOUDFLARE_BYPASS_REQUIRED | SourceIntents.SETTINGS_UI,
 }
 
 export class TCBScans
 implements SearchResultsProviding, MangaProviding, ChapterProviding, HomePageSectionsProviding, CloudflareBypassRequestProviding {
+  readonly stateManager: SourceStateManager = App.createSourceStateManager()
+
   readonly requestManager = App.createRequestManager({
     requestsPerSecond: 4,
     requestTimeout: 20_000,
@@ -73,42 +86,52 @@ implements SearchResultsProviding, MangaProviding, ChapterProviding, HomePageSec
   }
 
   async getHomePageSections(sectionCallback: (section: HomeSection) => void): Promise<void> {
-    const sections = [
-      App.createHomeSection({ id: 'featured', title: 'Novedades', type: HomeSectionType.featured, containsMoreItems: false }),
-      App.createHomeSection({ id: 'latest', title: 'Últimos capítulos', type: HomeSectionType.singleRowNormal, containsMoreItems: false }),
-      App.createHomeSection({ id: 'projects', title: 'Todas las series', type: HomeSectionType.singleRowNormal, containsMoreItems: false }),
-    ]
+    const enabled = new Set(await enabledSections(this.stateManager))
+    if (enabled.size === 0) return
+    const types = { featured: HomeSectionType.featured, latest: HomeSectionType.singleRowNormal, projects: HomeSectionType.singleRowNormal }
+    const sections = new Map(SECTIONS.filter(({ id }) => enabled.has(id)).map(({ id, title }) =>
+      [id, App.createHomeSection({ id, title, type: types[id], containsMoreItems: false })] as const))
     // Primero se muestran vacías y luego se rellenan.
-    sections.forEach(sectionCallback)
-    const [featured, latest, projects] = sections as [HomeSection, HomeSection, HomeSection]
+    sections.forEach((section) => sectionCallback(section))
 
-    const [homeHtml, projectList] = await Promise.all([this.fetchHtml(`${BASE_URL}/`), this.fetchProjectList()])
-    const updates = parseLatestChapters(homeHtml).flatMap((chapter) => {
+    const projectList = await this.fetchProjectList()
+    const projects = sections.get('projects')
+    if (projects) {
+      projects.items = projectList.map(toPartial)
+      sectionCallback(projects)
+    }
+
+    const featured = sections.get('featured')
+    const latest = sections.get('latest')
+    if (!featured && !latest) return
+
+    const updates = parseLatestChapters(await this.fetchHome()).flatMap((chapter) => {
       const project = findMangaForChapter(chapter.chapterId, projectList)
       return project ? [{ chapter, project }] : []
     })
 
-    const seen = new Set<string>()
-    featured.items = updates
-      .filter(({ project }) => !seen.has(project.mangaId) && seen.add(project.mangaId))
-      .map(({ chapter, project }) => App.createPartialSourceManga({
+    if (featured) {
+      const seen = new Set<string>()
+      featured.items = updates
+        .filter(({ project }) => !seen.has(project.mangaId) && seen.add(project.mangaId))
+        .map(({ chapter, project }) => App.createPartialSourceManga({
+          mangaId: project.mangaId,
+          title: project.title,
+          image: project.imageUrl || chapter.imageUrl,
+          subtitle: `Capítulo ${chapter.chapNum}`,
+        }))
+      sectionCallback(featured)
+    }
+
+    if (latest) {
+      latest.items = updates.map(({ chapter, project }) => App.createPartialSourceManga({
         mangaId: project.mangaId,
         title: project.title,
         image: project.imageUrl || chapter.imageUrl,
-        subtitle: `Capítulo ${chapter.chapNum}`,
+        subtitle: chapter.subtitle ? `Cap. ${chapter.chapNum} · ${chapter.subtitle}` : `Capítulo ${chapter.chapNum}`,
       }))
-    sectionCallback(featured)
-
-    latest.items = updates.map(({ chapter, project }) => App.createPartialSourceManga({
-      mangaId: project.mangaId,
-      title: project.title,
-      image: project.imageUrl || chapter.imageUrl,
-      subtitle: chapter.subtitle ? `Cap. ${chapter.chapNum} · ${chapter.subtitle}` : `Capítulo ${chapter.chapNum}`,
-    }))
-    sectionCallback(latest)
-
-    projects.items = projectList.map(toPartial)
-    sectionCallback(projects)
+      sectionCallback(latest)
+    }
   }
 
   async getViewMoreItems(): Promise<PagedResults> {
@@ -131,26 +154,69 @@ implements SearchResultsProviding, MangaProviding, ChapterProviding, HomePageSec
         titles: [details.title],
         image: details.thumbnailUrl,
         desc: details.synopsis,
-        status: 'Ongoing',
+        status: details.status ?? 'Ongoing',
+        ...(details.author ? { author: details.author } : {}),
+        ...(details.artist ? { artist: details.artist } : {}),
         hentai: false,
       }),
     })
   }
 
   async getChapters(mangaId: string): Promise<Chapter[]> {
-    const chapters = parseChapters(await this.fetchHtml(mangaUrl(mangaId)))
+    const parsed = parseChapters(await this.fetchHtml(mangaUrl(mangaId)))
+    // La portada aporta la fecha de los capítulos recientes; si falla, se sigue sin ella.
+    const latest = await this.fetchHome().then((html) => parseLatestChapters(html)).catch(() => [])
+    const chapters = withPublishDates(parsed, latest)
     return chapters.map((c, index) => App.createChapter({
       id: c.chapterId,
       chapNum: c.chapNum,
       name: c.title,
       langCode: '🇬🇧',
       sortingIndex: chapters.length - index,
+      ...(c.publishDate ? { time: c.publishDate } : {}),
     }))
   }
 
   async getChapterDetails(mangaId: string, chapterId: string): Promise<ChapterDetails> {
     const pages = parseChapterPages(await this.fetchHtml(chapterUrl(chapterId)))
     return App.createChapterDetails({ id: chapterId, mangaId, pages })
+  }
+
+  async getSourceMenu(): Promise<DUISection> {
+    return App.createDUISection({
+      id: 'main',
+      header: 'Ajustes',
+      isHidden: false,
+      rows: async () => [
+        App.createDUINavigationButton({
+          id: 'sections',
+          label: 'Secciones de Descubrir',
+          form: App.createDUIForm({
+            sections: async () => [
+              App.createDUISection({
+                id: 'sections',
+                header: 'Secciones visibles',
+                footer: 'Desactiva las que no quieras ver en la pestaña Descubrir.',
+                isHidden: false,
+                rows: async () => SECTIONS.map(({ id, title }) => App.createDUISwitch({
+                  id: `section-${id}`,
+                  label: title,
+                  value: App.createDUIBinding({
+                    get: () => isSectionEnabled(this.stateManager, id),
+                    set: (value: unknown) => setSectionEnabled(this.stateManager, id, value === true),
+                  }),
+                })),
+              }),
+            ],
+          }),
+        }),
+        App.createDUIButton({
+          id: 'clear-cache',
+          label: 'Vaciar caché',
+          onTap: () => clearCache(this.stateManager, [HOME_KEY, PROJECTS_KEY]),
+        }),
+      ],
+    })
   }
 
   async getCloudflareBypassRequestAsync(): Promise<Request> {
@@ -164,8 +230,12 @@ implements SearchResultsProviding, MangaProviding, ChapterProviding, HomePageSec
     })
   }
 
-  private async fetchProjectList(): Promise<ProjectItem[]> {
-    return parseProjects(await this.fetchHtml(`${BASE_URL}/projects`))
+  private fetchHome(): Promise<string> {
+    return cached(this.stateManager, HOME_KEY, CACHE_TTL_MS, () => this.fetchHtml(`${BASE_URL}/`))
+  }
+
+  private fetchProjectList(): Promise<ProjectItem[]> {
+    return cached(this.stateManager, PROJECTS_KEY, CACHE_TTL_MS, async () => parseProjects(await this.fetchHtml(`${BASE_URL}/projects`)))
   }
 
   private async fetchProjects(): Promise<PartialSourceManga[]> {

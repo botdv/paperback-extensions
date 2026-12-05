@@ -9,7 +9,10 @@ import {
   parseChapters,
   parseLatestChapters,
   parseMangaDetails,
+  parseDate,
   parseProjects,
+  parseStatus,
+  withPublishDates,
 } from '../src/TCBScans/lib/parsers.js'
 
 const fixture = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8')
@@ -135,5 +138,83 @@ describe('findMangaForChapter', () => {
 
   it('devuelve undefined si no hay coincidencia', () => {
     expect(findMangaForChapter('1/one-punch-man-chapter-200', projects)).toBeUndefined()
+  })
+})
+
+describe('parseDate', () => {
+  const now = new Date('2026-12-05T12:00:00Z')
+
+  it('entiende fechas ISO y con nombre de mes', () => {
+    expect(parseDate('Publicado 2026-11-27', now)).toEqual(new Date('2026-11-27T00:00:00Z'))
+    expect(parseDate('Nov 27, 2026', now)).toEqual(new Date('2026-11-27T00:00:00Z'))
+    expect(parseDate('September 3 2025', now)).toEqual(new Date('2025-09-03T00:00:00Z'))
+  })
+
+  it('entiende fechas relativas', () => {
+    expect(parseDate('3 days ago', now)).toEqual(new Date('2026-12-02T12:00:00Z'))
+    expect(parseDate('an hour ago', now)).toEqual(new Date('2026-12-05T11:00:00Z'))
+    expect(parseDate('yesterday', now)).toEqual(new Date('2026-12-04T12:00:00Z'))
+  })
+
+  it('no confunde números de capítulo con fechas', () => {
+    expect(parseDate('One Piece Chapter 1200', now)).toBeUndefined()
+    expect(parseDate('Marine 12 2026', now)).toBeUndefined()
+  })
+})
+
+describe('parseStatus', () => {
+  it('normaliza el estado', () => {
+    expect(parseStatus('Ongoing')).toBe('Ongoing')
+    expect(parseStatus('Completed')).toBe('Completed')
+    expect(parseStatus('On Hiatus')).toBe('Hiatus')
+    expect(parseStatus('???')).toBeUndefined()
+  })
+})
+
+describe('parseMangaDetails con metadatos', () => {
+  it('lee autor, artista y estado si aparecen', () => {
+    const html = `<div class="order-1"><h1>Kagurabachi</h1>
+      <div>Author: Takeru Hokazono</div><div>Artist: Takeru Hokazono</div><div>Status: Ongoing</div>
+      <p>Chihiro busca venganza.</p></div>`
+    expect(parseMangaDetails(html)).toMatchObject({
+      title: 'Kagurabachi',
+      author: 'Takeru Hokazono',
+      artist: 'Takeru Hokazono',
+      status: 'Ongoing',
+    })
+  })
+
+  it('no inventa metadatos que no están', () => {
+    const details = parseMangaDetails(fixture('manga.html'))
+    expect(details).not.toHaveProperty('author')
+    expect(details).not.toHaveProperty('status')
+  })
+})
+
+describe('fechas de capítulos', () => {
+  it('lee la fecha de la lista y la quita del subtítulo', () => {
+    const html = `<a href="/chapters/9/one-piece-chapter-1201"><div class="font-bold">One Piece Chapter 1201</div>
+      <div class="text-gray-500">Nuevo arco</div><span>2 days ago</span></a>
+      <a href="/chapters/8/one-piece-chapter-1200">One Piece Chapter 1200 Lili 2026-11-27</a>`
+    const now = new Date('2026-12-05T00:00:00Z')
+    expect(parseChapters(html, now)).toEqual([
+      { chapterId: '9/one-piece-chapter-1201', chapNum: 1201, title: 'Nuevo arco', publishDate: new Date('2026-12-03T00:00:00Z') },
+      { chapterId: '8/one-piece-chapter-1200', chapNum: 1200, title: 'Lili', publishDate: new Date('2026-11-27T00:00:00Z') },
+    ])
+  })
+
+  it('completa con las fechas de la portada sin pisar las propias', () => {
+    const own = new Date('2026-12-01T00:00:00Z')
+    const chapters = [
+      { chapterId: 'a', chapNum: 2, title: '' },
+      { chapterId: 'b', chapNum: 1, title: '', publishDate: own },
+      { chapterId: 'c', chapNum: 0, title: '' },
+    ]
+    const latest = parseLatestChapters(fixture('home.html')).map((c, i) => ({ ...c, chapterId: i === 0 ? 'a' : 'b' }))
+    expect(withPublishDates(chapters, latest)).toEqual([
+      { chapterId: 'a', chapNum: 2, title: '', publishDate: new Date('2026-11-27T00:00:00Z') },
+      { chapterId: 'b', chapNum: 1, title: '', publishDate: own },
+      { chapterId: 'c', chapNum: 0, title: '' },
+    ])
   })
 })

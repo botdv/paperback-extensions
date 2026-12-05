@@ -34,6 +34,7 @@ import {
   parseChapters,
   parseMangaDetails,
   parseProjects,
+  withPublishDates,
   type LatestChapterItem,
   type ProjectItem,
 } from './lib/parsers.js'
@@ -165,18 +166,25 @@ export class TCBScansExtension implements TCBScansImplementation {
         synopsis: details.synopsis,
         contentRating: ContentRating.EVERYONE,
         shareUrl: mangaUrl(mangaId),
+        ...(details.status ? { status: details.status } : {}),
+        ...(details.author ? { author: details.author } : {}),
+        ...(details.artist ? { artist: details.artist } : {}),
       },
     }
   }
 
   async getChapters(sourceManga: SourceManga): Promise<Chapter[]> {
-    const chapters = parseChapters(await this.fetchHtml(mangaUrl(sourceManga.mangaId)))
+    const parsed = parseChapters(await this.fetchHtml(mangaUrl(sourceManga.mangaId)))
+    // La portada aporta la fecha de los capítulos recientes; si falla, se sigue sin ella.
+    const latest = await this.fetchCachedHtml(`${BASE_URL}/`).then((html) => parseLatestChapters(html)).catch(() => [])
+    const chapters = withPublishDates(parsed, latest)
     return chapters.map((c) => ({
       chapterId: c.chapterId,
       sourceManga,
       chapNum: c.chapNum,
       langCode: LANG_CODE,
       ...(c.title ? { title: c.title } : {}),
+      ...(c.publishDate ? { publishDate: c.publishDate } : {}),
     }))
   }
 
