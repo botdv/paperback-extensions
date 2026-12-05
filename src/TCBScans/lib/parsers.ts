@@ -5,6 +5,7 @@
  * Los selectores priorizan patrones de URL (/mangas/, /chapters/) sobre clases
  * de Tailwind, que cambian con más facilidad.
  */
+import { knownCredits } from './credits.js'
 import { attr, parseHtml, selectAll, selectOne, textContent, type HtmlElement } from './html.js'
 
 export const BASE_URL = 'https://tcbonepiecechapters.com'
@@ -110,8 +111,9 @@ export function parseMangaDetails(html: string): MangaDetails {
   const synopsis = textContent(selectOne(header, 'p')) || metaContent(doc, 'description')
 
   const text = textContent(header)
-  const author = labelledValue(text, 'author')
-  const artist = labelledValue(text, 'artist')
+  const credits = knownCredits(title.trim())
+  const author = labelledValue(text, 'author') ?? credits?.author
+  const artist = labelledValue(text, 'artist') ?? credits?.artist
   const status = parseStatus(labelledValue(text, 'status') ?? '')
 
   return {

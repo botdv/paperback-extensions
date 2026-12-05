@@ -48,7 +48,7 @@ const HOME_KEY = 'cache:home'
 const PROJECTS_KEY = 'cache:projects'
 
 export const TCBScansInfo: SourceInfo = {
-  version: '0.3.1',
+  version: '0.3.2',
   name: 'TCB Scans',
   icon: 'logo.png',
   author: 'David',
