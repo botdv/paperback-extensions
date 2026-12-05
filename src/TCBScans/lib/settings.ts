@@ -1,4 +1,4 @@
-import type { KeyValueStore } from './cache.js'
+import type { KeyValueStore } from '../../shared/cache.js'
 
 export type SectionId = 'featured' | 'latest' | 'projects'
 

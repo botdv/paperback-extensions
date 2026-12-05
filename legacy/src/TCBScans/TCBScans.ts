@@ -25,7 +25,7 @@ import {
   type SourceStateManager,
 } from '@paperback/types'
 
-import { cached, clearCache } from '../../../src/TCBScans/lib/cache'
+import { cached, clearCache } from '../../../src/shared/cache'
 import { SECTIONS, enabledSections, isSectionEnabled, setSectionEnabled } from '../../../src/TCBScans/lib/settings'
 
 import {

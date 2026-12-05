@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { cached, clearCache, type KeyValueStore } from '../src/TCBScans/lib/cache.js'
+import { cached, clearCache, type KeyValueStore } from '../src/shared/cache.js'
 import { enabledSections, isSectionEnabled, setSectionEnabled } from '../src/TCBScans/lib/settings.js'
 
 function memoryStore(): KeyValueStore & { data: Map<string, unknown> } {
